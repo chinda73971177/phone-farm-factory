@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-phonefarm}
+      POSTGRES_USER: ${POSTGRES_USER:-phonefarm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-phonefarm}
+    volumes:
+      - phonefarm_pg:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-phonefarm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../../api
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-phonefarm}:${POSTGRES_PASSWORD:-phonefarm}@postgres:5432/${POSTGRES_DB:-phonefarm}
+      PHONEFARM_CORS_ORIGINS: ${PHONEFARM_CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost}
+    # Host mounts for /opt/phonefarm are in docker-compose.host.yml
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../../web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - postgres
+
+volumes:
+  phonefarm_pg:

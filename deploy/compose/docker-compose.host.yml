@@ -1,0 +1,13 @@
+# Use on the Ubuntu KVM host:
+# docker compose -f docker-compose.yml -f docker-compose.host.yml --env-file ../../.env up -d --build
+services:
+  api:
+    volumes:
+      - /opt/phonefarm:/opt/phonefarm
+      - /var/lib/phonefarm:/var/lib/phonefarm
+      - /usr/local/bin/phonefarm-engine:/usr/local/bin/phonefarm-engine:ro
+      - /opt/phonefarm/venv:/opt/phonefarm/venv:ro
+    environment:
+      PATH: /opt/phonefarm/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    # Engine lifecycle stays on the host via mounted CLI + data dirs.
+    # /dev/kvm is not required inside the API container.
