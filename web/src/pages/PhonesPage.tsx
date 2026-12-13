@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, fetchPhoneScreenshot, Phone } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBanner } from "../components/ui";
+import { PhoneViewer } from "../components/PhoneViewer";
 
 const POLL_MS = 5000;
 
@@ -47,6 +48,7 @@ export function PhonesPage() {
   const [previewMs, setPreviewMs] = useState(2500);
   const [masterMode, setMasterMode] = useState(true);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -112,6 +114,19 @@ export function PhonesPage() {
   );
   const master = selectedLive[0] ?? null;
   const running = phones.filter((p) => isActiveStatus(p.status)).length;
+  const viewingPhone = useMemo(
+    () => (viewingId ? phones.find((p) => p.id === viewingId) ?? null : null),
+    [phones, viewingId],
+  );
+
+  function openPhone(phone: Phone, e?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) {
+    if (e?.ctrlKey || e?.metaKey || e?.shiftKey) {
+      toggleSelect(phone.id, true);
+      return;
+    }
+    setSelectedIds(new Set([phone.id]));
+    setViewingId(phone.id);
+  }
   const selectedStopped = useMemo(
     () => selected.filter((p) => !isActiveStatus(p.status) && p.status !== "creating" && p.status !== "deleting"),
     [selected],
@@ -381,9 +396,9 @@ export function PhonesPage() {
                     busy={busyIds.has(p.id) || bulkBusy}
                     tileWidth={tileWidth}
                     previewMs={previewMs}
-                    onSelect={(e) => toggleSelect(p.id, e.ctrlKey || e.metaKey || e.shiftKey)}
+                    onSelect={(e) => openPhone(p, e)}
                     onTogglePower={() => void togglePower(p)}
-                    onOpen={() => navigate(`/phones/${p.id}/console`)}
+                    onOpenFull={() => window.open(`/phones/${p.id}/console`, "_blank", "noopener,noreferrer")}
                   />
                 ))}
               </div>
@@ -405,6 +420,20 @@ export function PhonesPage() {
           {controls}
         </aside>
       </div>
+
+      {viewingPhone && (
+        <PhoneViewer
+          phone={viewingPhone}
+          mobile={isMobile}
+          previewMs={Math.min(previewMs, 1500)}
+          powerBusy={busyIds.has(viewingPhone.id) || bulkBusy}
+          onClose={() => setViewingId(null)}
+          onPower={() => void togglePower(viewingPhone)}
+          onPhoneUpdate={(p) => {
+            setPhones((prev) => prev.map((x) => (x.id === p.id ? p : x)));
+          }}
+        />
+      )}
 
       {/* Mobile sticky control bar + sheet */}
       <div className="fixed inset-x-0 bottom-0 z-40 md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
@@ -885,7 +914,7 @@ function FarmTile({
   previewMs,
   onSelect,
   onTogglePower,
-  onOpen,
+  onOpenFull,
 }: {
   phone: Phone;
   index: number;
@@ -896,12 +925,11 @@ function FarmTile({
   previewMs: number;
   onSelect: (e: React.MouseEvent) => void;
   onTogglePower: () => void;
-  onOpen: () => void;
+  onOpenFull: () => void;
 }) {
   const online = isActiveStatus(phone.status);
   const ratio = phone.width > 0 && phone.height > 0 ? phone.height / phone.width : 16 / 9;
   const tileHeight = Math.round(tileWidth * ratio);
-  const longPress = useRef<number | null>(null);
   const powerLabel = busy ? "…" : online ? "Stop" : "Start";
 
   return (
@@ -919,25 +947,8 @@ function FarmTile({
       <button
         type="button"
         onClick={onSelect}
-        onDoubleClick={onOpen}
-        onPointerDown={() => {
-          longPress.current = window.setTimeout(() => {
-            longPress.current = null;
-            onOpen();
-          }, 550);
-        }}
-        onPointerUp={() => {
-          if (longPress.current) window.clearTimeout(longPress.current);
-          longPress.current = null;
-        }}
-        onPointerLeave={() => {
-          if (longPress.current) window.clearTimeout(longPress.current);
-          longPress.current = null;
-        }}
-        onPointerCancel={() => {
-          if (longPress.current) window.clearTimeout(longPress.current);
-          longPress.current = null;
-        }}
+        onDoubleClick={onOpenFull}
+        title="Open phone · Ctrl-click to multi-select"
         className="block w-full text-left outline-none"
       >
         <div className="absolute left-1 top-1 z-10 rounded bg-white/90 px-1 py-0.5 font-mono text-[10px] text-ztc-text shadow-sm">

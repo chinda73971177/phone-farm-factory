@@ -52,7 +52,8 @@ class EngineBridge:
         return result if isinstance(result, dict) else {"raw": result}
 
     def start_phone(self, phone_id: str) -> dict[str, Any]:
-        result = self._run(["start-phone", phone_id], timeout=300)
+        # Nested Hyper-V CVD boots often need 5–10+ minutes; keep below create timeout.
+        result = self._run(["start-phone", phone_id], timeout=900)
         return result if isinstance(result, dict) else {"raw": result}
 
     def delete_phone(self, phone_id: str) -> None:

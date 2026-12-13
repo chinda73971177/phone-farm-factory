@@ -200,21 +200,31 @@ class CuttlefishBackend:
                     "--enable_wifi=false",
                     "--enable_audio=false",
                 ]
+                # Always clear a prior group first. Stuck "Starting" leftovers from API
+                # timeouts make `cvd start` hang and `cvd create` fail with already-exists.
+                def _clear_group() -> None:
+                    run([cvd, "stop", f"--group_name={group}"], cwd=home, env=env, timeout=120, check=False)
+                    run([cvd, "remove", f"--group_name={group}"], cwd=home, env=env, timeout=120, check=False)
+                    time.sleep(2)
+
+                _clear_group()
                 try:
                     create_out = self._run_logged(create_cmd, cwd=home, env=env, log_file=log_file)
                 except CommandError as create_exc:
-                    # After a hard kill, CVD group metadata can remain. Prefer start;
-                    # if that fails, remove + create once.
-                    msg = str(create_exc)
-                    if "already exists" not in msg:
+                    msg = str(create_exc).lower()
+                    retryable = any(
+                        token in msg
+                        for token in (
+                            "already exists",
+                            "group not found",
+                            "virtual_device_boot_failed",
+                            "already started",
+                        )
+                    )
+                    if not retryable:
                         raise
-                    start_cmd = [cvd, "start", f"--group_name={group}"]
-                    try:
-                        create_out = self._run_logged(start_cmd, cwd=home, env=env, log_file=log_file)
-                    except CommandError:
-                        run([cvd, "stop", f"--group_name={group}"], cwd=home, env=env, timeout=120, check=False)
-                        run([cvd, "remove", f"--group_name={group}"], cwd=home, env=env, timeout=120, check=False)
-                        create_out = self._run_logged(create_cmd, cwd=home, env=env, log_file=log_file)
+                    _clear_group()
+                    create_out = self._run_logged(create_cmd, cwd=home, env=env, log_file=log_file)
             elif launch:
                 cmd = [
                     launch,
@@ -278,6 +288,8 @@ class CuttlefishBackend:
             "display": "cuttlefish-webrtc",
             "operator_http_port": 1080,
             "operator_https_port": 1443,
+            "cvd_group": group,
+            "cvd_instance": instance,
             **({"webrtc_device_id": device_id} if device_id else {}),
             **(
                 {"webrtc_url": f"/devices/{device_id}/files/client.html"}
@@ -285,6 +297,28 @@ class CuttlefishBackend:
                 else {"webrtc_url": "/devices/"}
             ),
         }
+
+        # Match create-phone: wait for boot so API status becomes "running".
+        if phone.adb_serial:
+            try:
+                from .adb_ops import AdbClient
+
+                adb = AdbClient(phone.adb_serial)
+                adb.wait_boot_completed(timeout=420)
+                phone.status = PhoneStatus.running
+                phone.error = None
+                phone.metadata = {
+                    **(phone.metadata or {}),
+                    "android_version": adb.getprop("ro.build.version.release"),
+                    "device": adb.getprop("ro.product.model"),
+                }
+            except Exception as boot_exc:  # noqa: BLE001
+                # Device may still come up; keep booting rather than erroring hard.
+                phone.status = PhoneStatus.booting
+                phone.error = f"started but boot wait failed: {boot_exc}"
+        else:
+            phone.status = PhoneStatus.booting
+        phone.updated_at = utcnow()
         return phone
 
     def stop(self, phone: PhoneInstance) -> PhoneInstance:
