@@ -124,9 +124,11 @@ def test_image_id(db_session: Session) -> str:
 @pytest.fixture()
 def operator_factory(db_session: Session):
     def _create(email: str, password: str = "operator-password-1") -> User:
+        uname = email.split("@")[0].lower()
         user = User(
             email=email,
-            name=email.split("@")[0],
+            username=uname,
+            name=uname,
             hashed_password=hash_password(password),
             role=RoleName.operator,
         )

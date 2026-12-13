@@ -4,6 +4,8 @@ Open-source Android cloud-phone platform for Ubuntu + KVM + Cuttlefish.
 
 Create, boot, manage, and remotely operate virtual Android smartphones from a web UI. Application services run in Docker; virtualization stays on the Linux host.
 
+This project targets the **TP final KVM — Parcours A** (real VM lifecycle management UI). See [docs/tp-final-kvm.md](docs/tp-final-kvm.md).
+
 ## What you get
 
 - Host install scripts for QEMU/KVM, libvirt, Open vSwitch, ADB, and Cuttlefish
@@ -45,10 +47,10 @@ Browser UI ──► FastAPI API ──► phonefarm-engine CLI ──► Cuttle
 ## Quick start (app stack only)
 
 ```bash
-git clone https://github.com/<your-org>/phone-farm-factory.git
+git clone https://github.com/chinda73971177/phone-farm-factory.git
 cd phone-farm-factory
 cp .env.example .env
-# edit secrets in .env
+# edit secrets in .env — never commit real passwords
 
 docker compose -f deploy/compose/docker-compose.yml --env-file .env up -d --build
 ```
@@ -56,6 +58,7 @@ docker compose -f deploy/compose/docker-compose.yml --env-file .env up -d --buil
 - Web UI: http://localhost:3000
 - API docs: http://localhost:8000/docs
 - Default admin comes from `.env` (`PHONEFARM_ADMIN_EMAIL` / `PHONEFARM_ADMIN_PASSWORD`)
+- Optional operator: set `PHONEFARM_OPERATOR_USERNAME` + `PHONEFARM_OPERATOR_PASSWORD`, then sign in with **username**
 
 The API container can start without KVM. Phone create/start will fail until the host engine + Cuttlefish are installed.
 

@@ -4,7 +4,7 @@ import { useAuth } from "../lib/auth";
 
 export function LoginPage() {
   const { token, login } = useAuth();
-  const [email, setEmail] = useState("admin@example.com");
+  const [username, setUsername] = useState("zidane");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,7 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(email, password);
+      await login(username.trim(), password);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
@@ -31,14 +31,15 @@ export function LoginPage() {
         className="w-full max-w-[360px] rounded-lg border border-ztc-border bg-white p-6 shadow-card"
       >
         <h1 className="text-[15px] font-semibold text-ztc-text">Phone Farm</h1>
-        <p className="mt-1 text-[13px] text-ztc-muted">Sign in to this host.</p>
+        <p className="mt-1 text-[13px] text-ztc-muted">Sign in with your username.</p>
         <label className="mt-6 block text-[13px] text-ztc-text">
-          Email
+          Username
           <input
             className="field-input"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            type="email"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            type="text"
+            autoComplete="username"
             required
           />
         </label>
@@ -49,6 +50,7 @@ export function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             type="password"
+            autoComplete="current-password"
             required
           />
         </label>

@@ -9,12 +9,14 @@ from .config import settings
 from .db import Base, SessionLocal, engine
 from .routers import agents, auth, catalog, phones
 from .services.bootstrap import bootstrap
+from .services.schema_migrate import ensure_schema
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.assert_secure_enough()
     Base.metadata.create_all(bind=engine)
+    ensure_schema(engine)
     db = SessionLocal()
     try:
         bootstrap(db)

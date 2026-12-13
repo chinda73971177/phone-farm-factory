@@ -6,7 +6,7 @@ type User = { id: string; email: string; name: string; role: string };
 type AuthContextValue = {
   token: string | null;
   user: User | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => void;
 };
 
@@ -31,8 +31,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       token,
       user,
-      login: async (email, password) => {
-        const res = await apiLogin(email, password);
+      login: async (username, password) => {
+        const res = await apiLogin(username, password);
         localStorage.setItem("pff_token", res.access_token);
         setToken(res.access_token);
       },

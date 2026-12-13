@@ -142,16 +142,53 @@ def _ensure_lab_stub_image(db: Session) -> None:
     )
 
 
+def _ensure_operator(db: Session) -> None:
+    """Create/update the lab operator when PHONEFARM_OPERATOR_PASSWORD is set."""
+    username = (settings.phonefarm_operator_username or "").strip().lower()
+    email = (settings.phonefarm_operator_email or "").strip().lower()
+    password = settings.phonefarm_operator_password or ""
+    if not username or not email or not password:
+        return
+
+    user = (
+        db.query(User)
+        .filter((User.username == username) | (User.email == email))
+        .first()
+    )
+    if user:
+        user.username = username
+        user.email = email
+        user.name = settings.phonefarm_operator_name or user.name
+        user.hashed_password = hash_password(password)
+        if user.role == RoleName.viewer:
+            user.role = RoleName.operator
+        return
+
+    db.add(
+        User(
+            email=email,
+            username=username,
+            name=settings.phonefarm_operator_name or username,
+            hashed_password=hash_password(password),
+            role=RoleName.operator,
+        )
+    )
+
+
 def bootstrap(db: Session) -> None:
     if not db.query(User).filter(User.email == settings.phonefarm_admin_email).first():
+        admin_username = "admin"
         db.add(
             User(
                 email=settings.phonefarm_admin_email,
+                username=admin_username,
                 name=settings.phonefarm_admin_name,
                 hashed_password=hash_password(settings.phonefarm_admin_password),
                 role=RoleName.admin,
             )
         )
+
+    _ensure_operator(db)
 
     if not db.query(Project).filter(Project.name == "default").first():
         db.add(Project(name="default", description="Default project"))

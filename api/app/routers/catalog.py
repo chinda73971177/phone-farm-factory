@@ -7,8 +7,18 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
-from ..models import AndroidImage, DeviceProfile, Network, Phone, RoleName, Task, User
-from ..schemas import HostStatsOut, ImageCreate, ImageOut, NetworkOut, ProfileOut, TaskOut, UserCreate, UserOut
+from ..models import AndroidImage, AuditLog, DeviceProfile, Network, Phone, RoleName, Task, User
+from ..schemas import (
+    AuditLogOut,
+    HostStatsOut,
+    ImageCreate,
+    ImageOut,
+    NetworkOut,
+    ProfileOut,
+    TaskOut,
+    UserCreate,
+    UserOut,
+)
 from ..security import get_current_user, hash_password, require_roles
 from ..services.host_stats import collect_host_stats
 
@@ -102,6 +112,17 @@ def host_stats(db: Session = Depends(get_db), user: User = Depends(get_current_u
     return collect_host_stats(db, user=user)
 
 
+@router.get("/api/audit", response_model=list[AuditLogOut])
+def list_audit(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> list[AuditLog]:
+    q = db.query(AuditLog).order_by(AuditLog.created_at.desc())
+    if user.role != RoleName.admin:
+        q = q.filter(AuditLog.actor_id == user.id)
+    return q.limit(200).all()
+
+
 @router.get("/api/users", response_model=list[UserOut])
 def list_users(
     db: Session = Depends(get_db),
@@ -120,8 +141,11 @@ def create_user(
     _ = user
     if db.query(User).filter(User.email == body.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
+    if body.username and db.query(User).filter(User.username == body.username).first():
+        raise HTTPException(status_code=400, detail="Username already registered")
     created = User(
         email=body.email,
+        username=body.username,
         name=body.name,
         hashed_password=hash_password(body.password),
         role=body.role,

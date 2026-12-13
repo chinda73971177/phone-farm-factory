@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     phonefarm_admin_email: str = "admin@example.com"
     phonefarm_admin_password: str = _DEFAULT_ADMIN_PASSWORD
     phonefarm_admin_name: str = "Administrator"
+    # Optional lab operator (login with username). Password only via env — never commit it.
+    phonefarm_operator_username: str = "zidane"
+    phonefarm_operator_email: str = "zidane@example.com"
+    phonefarm_operator_name: str = "Zidane"
+    phonefarm_operator_password: str = ""
     access_token_expire_minutes: int = 60 * 12
     phonefarm_images_root: str = "/opt/phonefarm/images"
 

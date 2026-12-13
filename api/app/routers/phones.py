@@ -306,6 +306,16 @@ def start_phone(
         phone.status = PhoneStatus.error
         phone.error = str(exc)
     phone.updated_at = _utcnow()
+    from ..services.audit import write_audit
+
+    write_audit(
+        db,
+        action="phone.start",
+        actor_id=user.id,
+        resource_type="phone",
+        resource_id=phone.id,
+        detail={"name": phone.name, "status": phone.status.value},
+    )
     db.commit()
     db.refresh(phone)
     return phone
@@ -330,6 +340,16 @@ def stop_phone(
         phone.status = PhoneStatus.error
         phone.error = str(exc)
     phone.updated_at = _utcnow()
+    from ..services.audit import write_audit
+
+    write_audit(
+        db,
+        action="phone.stop",
+        actor_id=user.id,
+        resource_type="phone",
+        resource_id=phone.id,
+        detail={"name": phone.name, "status": phone.status.value},
+    )
     db.commit()
     db.refresh(phone)
     return phone

@@ -31,6 +31,7 @@ class TokenOut(BaseModel):
 class UserOut(BaseModel):
     id: str
     email: EmailStr
+    username: str | None = None
     name: str
     role: RoleName
     is_active: bool
@@ -41,9 +42,32 @@ class UserOut(BaseModel):
 
 class UserCreate(BaseModel):
     email: EmailStr
+    username: str | None = Field(default=None, min_length=3, max_length=64)
     name: str
     password: str = Field(min_length=8)
     role: RoleName = RoleName.operator
+
+    @field_validator("username")
+    @classmethod
+    def _username_ok(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        value = v.strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,63}", value):
+            raise ValueError("username must be 3–64 chars: letters, digits, . _ -")
+        return value
+
+
+class AuditLogOut(BaseModel):
+    id: str
+    actor_id: str | None = None
+    action: str
+    resource_type: str
+    resource_id: str
+    detail: dict
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class ProfileOut(BaseModel):

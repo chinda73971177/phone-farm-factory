@@ -119,9 +119,9 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return res.json() as Promise<T>;
 }
 
-export async function login(email: string, password: string) {
+export async function login(username: string, password: string) {
   const body = new URLSearchParams();
-  body.set("username", email);
+  body.set("username", username);
   body.set("password", password);
   const res = await fetch(`${API_BASE}/api/auth/login`, {
     method: "POST",
