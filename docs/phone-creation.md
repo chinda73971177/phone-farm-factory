@@ -4,14 +4,15 @@ How operators (and the create wizard) provision a virtual Android phone.
 
 ## Create flow
 
-1. **Basics** — phone name, project, device profile  
-2. **Hardware** — CPU / RAM / display (pre-filled from profile)  
-3. **OS** — registered Android image  
-4. **Network** — optional virtual network  
-5. **Storage** — persistent disk (GiB)  
-6. **Review** — confirm → `POST /api/phones` → background task
+Single-page form (`CreatePhonePage`):
 
-API defaults (also used by Create Phone):
+1. **Name** (random suggestion available)
+2. **Size** — device profile chips (defaults to `compact`)
+3. **Android image** — pre-selected (prefers real CF image over lab stub)
+4. **Advanced** (optional) — CPU / RAM / display / network overrides
+5. **Create** → `POST /api/phones` → redirect to Phones
+
+API defaults:
 
 | Field | Default |
 | --- | --- |
