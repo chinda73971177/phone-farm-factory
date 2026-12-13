@@ -19,6 +19,7 @@ def connect() -> paramiko.SSHClient:
     if not password:
         raise SystemExit("Set PHONEFARM_SSH_PASS or SSH_PASS")
     client = paramiko.SSHClient()
+    # Lab helper only: prefer known_hosts in real ops; AutoAdd is intentional for local automation.
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     client.connect(
         host,

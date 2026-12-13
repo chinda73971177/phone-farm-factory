@@ -75,6 +75,9 @@ def create_phone(
     cpus: Optional[int] = typer.Option(None),
     ram_mb: Optional[int] = typer.Option(None),
     disk_gb: Optional[int] = typer.Option(None),
+    width: Optional[int] = typer.Option(None),
+    height: Optional[int] = typer.Option(None),
+    dpi: Optional[int] = typer.Option(None),
 ) -> None:
     """Provision a virtual Android phone (requires registered image + cuttlefish)."""
     spec = PhoneSpec(
@@ -85,6 +88,9 @@ def create_phone(
         cpus=cpus,
         ram_mb=ram_mb,
         disk_gb=disk_gb,
+        width=width,
+        height=height,
+        dpi=dpi,
     )
     phone, task = Provisioner().create_phone(spec)
     print(dumps({"phone": phone.model_dump(mode="json"), "task": task.model_dump(mode="json")}))

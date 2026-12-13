@@ -21,8 +21,9 @@ class AdbClient:
     def wait_for_device(self, timeout: int = 180) -> None:
         run(self._base() + ["wait-for-device"], timeout=timeout)
 
-    def wait_boot_completed(self, timeout: int = 300) -> None:
-        self.wait_for_device(timeout=min(timeout, 180))
+    def wait_boot_completed(self, timeout: int = 420) -> None:
+        # Nested boots can exceed 3 minutes before adbd is reachable.
+        self.wait_for_device(timeout=timeout)
         deadline_cmd = self._base() + [
             "shell",
             "while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done",

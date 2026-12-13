@@ -1,40 +1,95 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { Link } from "react-router-dom";
+import { api, Task } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { EmptyState, ErrorBanner, PageHeader, Panel, PanelHeader, StatusBadge } from "../components/ui";
+
+const POLL_MS = 4000;
 
 export function TasksPage() {
   const { token } = useAuth();
-  const [tasks, setTasks] = useState<Array<{ id: string; type: string; status: string; message: string; phone_id?: string }>>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
-    const load = () => api.tasks(token).then(setTasks).catch(console.error);
+    const load = () =>
+      api
+        .tasks(token)
+        .then((list) => {
+          setTasks(list);
+          setError(null);
+        })
+        .catch((err) => setError(err instanceof Error ? err.message : "Failed to load tasks"))
+        .finally(() => setLoading(false));
     load();
-    const id = window.setInterval(load, 4000);
+    const id = window.setInterval(load, POLL_MS);
     return () => window.clearInterval(id);
   }, [token]);
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="font-display text-3xl font-semibold">Tasks</h1>
-        <p className="mt-1 text-slate-500">Provisioning and lifecycle job status.</p>
-      </header>
-      <div className="space-y-2">
-        {tasks.map((t) => (
-          <div key={t.id} className="rounded-xl border border-slate-200/80 bg-white/70 px-4 py-3 dark:border-slate-800 dark:bg-ink-900/60">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-medium">
-                {t.type} · {t.status}
-              </div>
-              <div className="text-xs text-slate-500">{t.id}</div>
-            </div>
-            <div className="text-sm text-slate-500">{t.message}</div>
-            {t.phone_id && <div className="text-xs text-slate-400">phone: {t.phone_id}</div>}
+      <PageHeader
+        title="Tasks"
+        description="Provisioning and lifecycle jobs. Auto-refreshes every few seconds."
+        actions={
+          <Link to="/phones/create" className="btn-primary">
+            Create phone
+          </Link>
+        }
+      />
+
+      {error && <ErrorBanner>{error}</ErrorBanner>}
+
+      <Panel>
+        <PanelHeader title={loading && !tasks.length ? "Loading…" : `Queue (${tasks.length})`} />
+        {tasks.length ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="text-[11px] uppercase tracking-[0.12em] text-ink-555">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Type</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Message</th>
+                  <th className="px-4 py-3 font-medium">Phone</th>
+                  <th className="px-4 py-3 font-medium">ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasks.map((t) => (
+                  <tr key={t.id} className="border-t border-surface-border dark:border-ink-700">
+                    <td className="px-4 py-3 font-medium capitalize text-ink-900 dark:text-white">{t.type.replace(/_/g, " ")}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={t.status} />
+                    </td>
+                    <td className="max-w-md px-4 py-3 text-ink-555 dark:text-slate-300">{t.message || "—"}</td>
+                    <td className="px-4 py-3">
+                      {t.phone_id ? (
+                        <Link to={`/phones/${t.phone_id}/console`} className="font-mono text-xs text-accent-500 hover:underline">
+                          {t.phone_id.slice(0, 8)}…
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-555">{t.id.slice(0, 8)}…</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-        {!tasks.length && <div className="text-slate-500">No tasks yet.</div>}
-      </div>
+        ) : loading ? (
+          <div className="px-4 py-8 text-sm text-ink-555">Loading tasks…</div>
+        ) : (
+          <EmptyState
+            title="No tasks yet"
+            body="Creating, starting, or stopping a phone enqueues work here. Register an image and create a phone to see the first job."
+            primary={{ to: "/phones/create", label: "Create phone" }}
+            secondary={{ to: "/images", label: "Android images" }}
+          />
+        )}
+      </Panel>
     </div>
   );
 }

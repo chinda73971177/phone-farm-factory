@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .adb_ops import AdbClient
@@ -17,6 +18,23 @@ from .models import (
 from .registry import registry
 from .settings import settings
 from .util import host_facts
+
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
+
+
+def _safe_phone_dirname(name: str) -> str:
+    safe = name.strip().replace(" ", "-")
+    if not _SAFE_NAME_RE.fullmatch(safe):
+        raise RuntimeError("Invalid phone name for filesystem path")
+    return safe.lower()
+
+
+def _assert_under(base: Path, target: Path) -> Path:
+    base_resolved = base.resolve()
+    target_resolved = target.resolve()
+    if not target_resolved.is_relative_to(base_resolved):
+        raise RuntimeError(f"Refusing path outside {base_resolved}: {target_resolved}")
+    return target_resolved
 
 
 class Provisioner:
@@ -56,9 +74,9 @@ class Provisioner:
                     f"Unknown image_id={spec.image_id}. Register an image under {settings.images_dir}"
                 )
 
-            safe_name = spec.name.replace(" ", "-").lower()
+            safe_name = _safe_phone_dirname(spec.name)
             phone = PhoneInstance(
-                name=spec.name,
+                name=spec.name.strip(),
                 project=spec.project,
                 image_id=image.id,
                 profile_id=profile.id,
@@ -71,13 +89,16 @@ class Provisioner:
                 home_dir="",
                 status=PhoneStatus.creating,
             )
-            phone.home_dir = str(settings.phones_dir / f"{safe_name}-{phone.id[:8]}")
+            home = _assert_under(
+                settings.phones_dir,
+                settings.phones_dir / f"{safe_name}-{phone.id[:8]}",
+            )
+            phone.home_dir = str(home)
             task.phone_id = phone.id
             registry.upsert_phone(phone)
             registry.upsert_task(task)
 
             step("allocate_storage")
-            home = Path(phone.home_dir)
             home.mkdir(parents=True, exist_ok=True)
             ensure_qcow2(home / "userdata.qcow2", disk_gb)
 
@@ -128,8 +149,8 @@ class Provisioner:
             self.backend.stop(phone)
         except Exception:  # noqa: BLE001
             pass
-        if wipe:
-            home = Path(phone.home_dir)
+        if wipe and phone.home_dir:
+            home = _assert_under(settings.phones_dir, Path(phone.home_dir))
             if home.exists():
                 for child in sorted(home.rglob("*"), reverse=True):
                     if child.is_file() or child.is_symlink():

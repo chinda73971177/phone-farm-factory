@@ -23,7 +23,7 @@ export function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              <tr className="border-t border-slate-200/70 dark:border-slate-800">
+              <tr className="border-t border-slate-200/70 dark:border-ink-700">
                 <td className="px-4 py-3 font-medium">{user?.name || "—"}</td>
                 <td className="px-4 py-3">{user?.email || "—"}</td>
                 <td className="px-4 py-3 capitalize">{user?.role || "—"}</td>
@@ -32,7 +32,7 @@ export function UsersPage() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-slate-200/70 px-4 py-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <div className="border-t border-slate-200/70 px-4 py-4 text-sm text-slate-500 dark:border-ink-700 dark:text-slate-400">
           Multi-user invite and role management will extend this view. Rotate the bootstrap admin password before any
           public exposure — see Settings.
         </div>

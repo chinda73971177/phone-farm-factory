@@ -1,4 +1,26 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+// Empty string = same-origin (nginx proxies /api). Local Vite defaults to :8000.
+const API_BASE =
+  import.meta.env.VITE_API_BASE_URL !== undefined
+    ? import.meta.env.VITE_API_BASE_URL
+    : "http://localhost:8000";
+
+export function phoneScreenshotUrl(id: string): string {
+  return `${API_BASE}/api/phones/${id}/screenshot`;
+}
+
+/** Fetch a live ADB screencap as an object URL (caller must revoke). */
+export async function fetchPhoneScreenshot(token: string, id: string): Promise<string> {
+  const res = await fetch(phoneScreenshotUrl(id), {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || res.statusText);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
 
 export type Phone = {
   id: string;
@@ -68,6 +90,20 @@ export type Task = {
   updated_at?: string;
 };
 
+export type Agent = {
+  id: string;
+  name: string;
+  role: string;
+  purpose: string;
+  enabled: boolean;
+  model_hint: string;
+  system_prompt: string;
+  tools: string[];
+  phone_create_steps: string[];
+  created_at: string;
+  updated_at: string;
+};
+
 async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
   const headers = new Headers(options.headers || {});
   if (!(options.body instanceof FormData)) {
@@ -105,10 +141,58 @@ export const api = {
   profiles: (token: string) => request<DeviceProfile[]>("/api/profiles", {}, token),
   networks: (token: string) => request<Network[]>("/api/networks", {}, token),
   tasks: (token: string) => request<Task[]>("/api/tasks", {}, token),
+  agents: (token: string) => request<Agent[]>("/api/agents", {}, token),
+  agent: (token: string, id: string) => request<Agent>(`/api/agents/${id}`, {}, token),
+  patchAgent: (token: string, id: string, body: { enabled: boolean }) =>
+    request<Agent>(`/api/agents/${id}`, { method: "PATCH", body: JSON.stringify(body) }, token),
   createPhone: (token: string, payload: Record<string, unknown>) =>
     request<Task>("/api/phones", { method: "POST", body: JSON.stringify(payload) }, token),
   startPhone: (token: string, id: string) => request<Phone>(`/api/phones/${id}/start`, { method: "POST" }, token),
   stopPhone: (token: string, id: string) => request<Phone>(`/api/phones/${id}/stop`, { method: "POST" }, token),
   deletePhone: (token: string, id: string) => request(`/api/phones/${id}`, { method: "DELETE" }, token),
+  phoneEndpoints: (token: string, id: string) =>
+    request<{ phone_id: string; webrtc_device_id?: string; endpoints: Record<string, string | null> }>(
+      `/api/phones/${id}/endpoints`,
+      {},
+      token,
+    ),
+  phoneInput: (token: string, id: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/phones/${id}/input`, { method: "POST", body: JSON.stringify(body) }, token),
+  phoneInputBatch: (token: string, id: string, actions: Array<Record<string, unknown>>) =>
+    request<{ ok: boolean; results: unknown[] }>(
+      `/api/phones/${id}/input/batch`,
+      { method: "POST", body: JSON.stringify({ actions }) },
+      token,
+    ),
+  broadcastInput: (
+    token: string,
+    body: {
+      phone_ids: string[];
+      action: Record<string, unknown>;
+      source_width?: number;
+      source_height?: number;
+    },
+  ) =>
+    request<{ ok: boolean; results: unknown[]; errors: Array<{ phone_id: string; name: string; error: string }> }>(
+      `/api/phones/broadcast/input`,
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  broadcastInstall: async (token: string, phoneIds: string[], file: File) => {
+    const form = new FormData();
+    form.append("phone_ids", phoneIds.join(","));
+    form.append("apk", file);
+    const res = await fetch(`${API_BASE}/api/phones/broadcast/install`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    if (!res.ok) throw new Error((await res.text()) || res.statusText);
+    return res.json() as Promise<{
+      ok: boolean;
+      results: Array<{ phone_id: string; name: string; ok: boolean }>;
+      errors: Array<{ phone_id: string; name: string; error: string }>;
+    }>;
+  },
   health: () => request<{ status: string }>("/api/health"),
 };

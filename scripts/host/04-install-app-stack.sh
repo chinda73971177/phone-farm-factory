@@ -22,8 +22,12 @@ if [[ ! -f "$ROOT/.env" ]]; then
   sed -i "s/change-me-to-a-long-random-string/${SECRET}/" "$ROOT/.env"
   sed -i "s/change-me-db-password/${ADMIN_PASS}/" "$ROOT/.env"
   sed -i "s/change-me-admin-password/${ADMIN_PASS}/" "$ROOT/.env"
-  # Compose on host: point API URL to this machine if needed
-  sed -i "s#VITE_API_BASE_URL=http://localhost:8000#VITE_API_BASE_URL=http://192.168.1.200:8000#" "$ROOT/.env" || true
+  # Web uses same-origin /api via nginx; allow LAN origin if UI still calls API directly.
+  HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  if [[ -n "${HOST_IP:-}" ]]; then
+    sed -i "s|^PHONEFARM_CORS_ORIGINS=.*|PHONEFARM_CORS_ORIGINS=http://localhost:5173,http://localhost:3000,http://${HOST_IP}:3000|" "$ROOT/.env" || true
+  fi
+  sed -i 's|^VITE_API_BASE_URL=.*|VITE_API_BASE_URL=|' "$ROOT/.env" || true
   chown "$APP_USER:$APP_USER" "$ROOT/.env"
   chmod 600 "$ROOT/.env"
   echo "Wrote $ROOT/.env (admin password also stored there)."
@@ -50,10 +54,10 @@ else
 fi
 
 install -m 0644 "$ROOT/deploy/systemd/phonefarm-api.service" /etc/systemd/system/phonefarm-api.service
-# Rewrite WorkingDirectory to this checkout
-sed -i "s|/home/zidane/phone-farm-factory|$ROOT|g" /etc/systemd/system/phonefarm-api.service
+# Rewrite checkout paths into the installed unit
+sed -i "s|__PHONEFARM_ROOT__|$ROOT|g" /etc/systemd/system/phonefarm-api.service
 systemctl daemon-reload
-systemctl enable --now phonefarm-api.service
+systemctl restart phonefarm-api.service || systemctl enable --now phonefarm-api.service
 
 echo "=== App stack is up ==="
 echo "UI:  http://$(hostname -I | awk '{print $1}'):3000"

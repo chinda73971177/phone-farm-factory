@@ -57,15 +57,15 @@ Recommend **8+ GiB** RAM for the Ubuntu guest (this lab host was raised to 8 GiB
 
 ## Cuttlefish packaging notes
 
-Google no longer publishes `.deb` assets on GitHub Releases. Host packages are built from source:
+Google no longer publishes `.deb` assets on GitHub Releases. Host packages are built from source on Ubuntu 24.04:
 
 ```bash
-sudo bash scripts/host/01-install-virt.sh
-# if main fails on rules_rust / cargo-bazel:
-sudo CUTTLEFISH_TAG=v1.14.0 bash scripts/host/build-cuttlefish-tag.sh
+sudo bash scripts/host/fix-bazelisk-equivs.sh   # satisfies Build-Depends: bazelisk
+sudo bash scripts/host/start-cf-main-build.sh     # builds tip-of-tree android-cuttlefish
+# watch: tail -f /tmp/cf-main-build.log
 ```
 
-The control plane (API/UI/DB/engine CLI) can be installed and used before Cuttlefish packages finish building. Phone boot requires a successful Cuttlefish install plus a registered Android image.
+If tip-of-tree fails (rules_rust / cargo), keep the control plane running and retry later. Phone boot requires installed `cuttlefish-base`/`cuttlefish-user` packages plus a registered Android image under `/opt/phonefarm/images`.
 
 ## Application stack
 

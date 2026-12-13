@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import DeviceProfile, Network, Project, RoleName, User
+from ..models import Agent, AndroidImage, DeviceProfile, Network, Project, RoleName, User
 from ..security import hash_password
 
+AGENTS_SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "agents.json"
 
+# Keep compact first / as the create-wizard default for 8 GiB nested Hyper-V hosts.
 DEFAULT_PROFILES = [
     {
         "id": "compact",
@@ -17,7 +22,7 @@ DEFAULT_PROFILES = [
         "width": 720,
         "height": 1280,
         "dpi": 320,
-        "description": "Best default for nested Hyper-V / low-RAM hosts",
+        "description": "Best default for nested Hyper-V / low-RAM hosts (≈1.5 GiB)",
     },
     {
         "id": "pixel-like",
@@ -28,9 +33,113 @@ DEFAULT_PROFILES = [
         "width": 1080,
         "height": 1920,
         "dpi": 420,
-        "description": "Standard phone profile",
+        "description": "Standard phone profile (1080p, 2 GiB)",
+    },
+    {
+        "id": "high-dpi",
+        "name": "High-DPI",
+        "cpus": 2,
+        "ram_mb": 2048,
+        "disk_gb": 10,
+        "width": 1440,
+        "height": 3120,
+        "dpi": 560,
+        "description": "Tall high-density phone display for UI/layout testing",
+    },
+    {
+        "id": "tablet-like",
+        "name": "Tablet-like",
+        "cpus": 3,
+        "ram_mb": 3072,
+        "disk_gb": 16,
+        "width": 1200,
+        "height": 1920,
+        "dpi": 280,
+        "description": "Tablet form factor; needs more host RAM than compact",
     },
 ]
+
+LAB_STUB_IMAGE_ID = "lab-stub"
+LAB_STUB_DIRNAME = "lab-stub"
+LAB_STUB_README = """# Lab stub Android image
+
+This directory is a **placeholder** so the Create Phone wizard and API can
+select an image during local / lab UI development.
+
+It is **not** a bootable Cuttlefish image. Launching a phone that uses this
+stub will fail until you register a real unpacked AOSP Cuttlefish image under
+the same images root (default `/opt/phonefarm/images`).
+
+Example real registration:
+
+```bash
+phonefarm-engine register-image /opt/phonefarm/images/aosp_cf_x86_64_phone \\
+  --name aosp_cf --version local
+```
+
+Or via API `POST /api/images` with a path under the configured images root.
+"""
+
+
+def _load_agent_seeds() -> list[dict]:
+    with AGENTS_SEED_PATH.open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, list) or len(data) != 5:
+        raise RuntimeError(f"Expected exactly 5 agent seeds in {AGENTS_SEED_PATH}")
+    return data
+
+
+def seed_agents(db: Session) -> None:
+    for row in _load_agent_seeds():
+        if db.get(Agent, row["id"]):
+            continue
+        db.add(
+            Agent(
+                id=row["id"],
+                name=row["name"],
+                role=row["role"],
+                purpose=row.get("purpose", ""),
+                enabled=bool(row.get("enabled", True)),
+                model_hint=row.get("model_hint", ""),
+                system_prompt=row.get("system_prompt", ""),
+                tools=list(row.get("tools") or []),
+                phone_create_steps=list(row.get("phone_create_steps") or []),
+            )
+        )
+
+
+def _ensure_lab_stub_image(db: Session) -> None:
+    """Seed a selectable lab stub image row, fail-closed if path cannot be created."""
+    if db.get(AndroidImage, LAB_STUB_IMAGE_ID):
+        return
+
+    root = Path(settings.phonefarm_images_root)
+    stub_dir = root / LAB_STUB_DIRNAME
+    try:
+        root_resolved = root.expanduser().resolve()
+        stub_dir.mkdir(parents=True, exist_ok=True)
+        stub_resolved = stub_dir.resolve()
+        if not stub_resolved.is_relative_to(root_resolved):
+            return
+        readme = stub_resolved / "README.md"
+        if not readme.exists():
+            readme.write_text(LAB_STUB_README, encoding="utf-8")
+        if not stub_resolved.exists():
+            return
+    except OSError:
+        # Fail closed: do not insert a DB row for a missing/unwritable path.
+        return
+
+    db.add(
+        AndroidImage(
+            id=LAB_STUB_IMAGE_ID,
+            name="Lab stub (not bootable)",
+            version="stub",
+            arch="x86_64",
+            path=str(stub_resolved),
+            size_bytes=0,
+        )
+    )
 
 
 def bootstrap(db: Session) -> None:
@@ -60,5 +169,8 @@ def bootstrap(db: Session) -> None:
                 bridge="br-phonefarm",
             )
         )
+
+    _ensure_lab_stub_image(db)
+    seed_agents(db)
 
     db.commit()

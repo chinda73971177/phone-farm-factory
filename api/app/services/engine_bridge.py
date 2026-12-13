@@ -38,7 +38,7 @@ class EngineBridge:
 
     def create_phone(self, *, name: str, image_id: str, profile_id: str, **kwargs: Any) -> dict[str, Any]:
         args = ["create-phone", "--name", name, "--image-id", image_id, "--profile-id", profile_id]
-        for key in ("project", "cpus", "ram_mb", "disk_gb"):
+        for key in ("project", "cpus", "ram_mb", "disk_gb", "width", "height", "dpi"):
             val = kwargs.get(key)
             if val is not None:
                 args += [f"--{key.replace('_', '-')}", str(val)]

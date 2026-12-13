@@ -1,64 +1,152 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, HostStats } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { ErrorBanner, Metric, PageHeader, Panel, PanelHeader } from "../components/ui";
 
 export function MonitoringPage() {
   const { token } = useAuth();
   const [host, setHost] = useState<HostStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     if (!token) return;
-    const load = () => api.host(token).then(setHost).catch(console.error);
+    const load = () =>
+      api
+        .host(token)
+        .then((h) => {
+          setHost(h);
+          setUpdatedAt(new Date());
+          setError(null);
+        })
+        .catch((e) => setError(String(e)));
     load();
     const id = window.setInterval(load, 5000);
     return () => window.clearInterval(id);
   }, [token]);
 
+  const memTotal = host?.mem_total_kb ? host.mem_total_kb / 1024 / 1024 : null;
+  const memAvail = host?.mem_available_kb ? host.mem_available_kb / 1024 / 1024 : null;
+  const memUsedPct =
+    memTotal != null && memAvail != null && memTotal > 0 ? Math.round(((memTotal - memAvail) / memTotal) * 100) : null;
+  const diskUsedPct =
+    host?.disk_total_gb != null && host?.disk_free_gb != null && host.disk_total_gb > 0
+      ? Math.round(((host.disk_total_gb - host.disk_free_gb) / host.disk_total_gb) * 100)
+      : null;
+
+  const counts = Object.entries(host?.phone_counts || {});
+
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="font-display text-3xl font-semibold">Monitoring</h1>
-        <p className="mt-1 text-slate-500">Live host and phone-farm capacity signals.</p>
-      </header>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Virtualization">
-          <Row label="KVM" value={host?.kvm ? "available" : "missing"} />
-          <Row label="Cuttlefish" value={host?.cuttlefish ? "available" : "missing"} />
-          <Row label="CPUs" value={String(host?.cpus ?? "—")} />
-        </Card>
-        <Card title="Memory / Disk">
-          <Row
-            label="RAM free"
-            value={host?.mem_available_kb ? `${(host.mem_available_kb / 1024 / 1024).toFixed(1)} Gi` : "—"}
+      <PageHeader
+        title="Monitoring"
+        description="Live host and phone-farm capacity signals. Refreshes every 5 seconds."
+        actions={
+          <span className="text-xs text-ink-555">
+            {updatedAt ? `Updated ${updatedAt.toLocaleTimeString()}` : "Waiting…"}
+          </span>
+        }
+      />
+
+      {error && <ErrorBanner>{error}</ErrorBanner>}
+
+      <Panel className="grid sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="KVM" value={host ? (host.kvm ? "Available" : "Missing") : "…"} ok={host ? host.kvm : null} />
+        <Metric
+          label="Cuttlefish"
+          value={host ? (host.cuttlefish ? "Available" : "Missing") : "…"}
+          ok={host ? host.cuttlefish : null}
+        />
+        <Metric label="CPUs" value={host?.cpus ?? "…"} />
+        <Metric
+          label="RAM free"
+          value={memAvail != null ? `${memAvail.toFixed(1)} Gi` : "—"}
+          hint={memTotal != null ? `${memTotal.toFixed(1)} Gi total` : undefined}
+        />
+      </Panel>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel>
+          <PanelHeader title="Capacity" />
+          <div className="space-y-5 px-4 py-5">
+            <UsageBar
+              label="Memory"
+              percent={memUsedPct}
+              detail={
+                memAvail != null && memTotal != null
+                  ? `${memAvail.toFixed(1)} Gi free of ${memTotal.toFixed(1)} Gi`
+                  : "Waiting for host stats"
+              }
+            />
+            <UsageBar
+              label="Disk"
+              percent={diskUsedPct}
+              detail={
+                host?.disk_free_gb != null && host?.disk_total_gb != null
+                  ? `${host.disk_free_gb} Gi free of ${host.disk_total_gb} Gi`
+                  : "Waiting for host stats"
+              }
+            />
+            <p className="text-xs text-ink-555">
+              Compact phones typically need 4+ host vCPU and 8+ GiB RAM. Check{" "}
+              <Link to="/settings" className="text-accent-500 hover:underline">
+                Settings
+              </Link>{" "}
+              for operator guidance.
+            </p>
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Phone counts"
+            action={
+              <Link to="/phones" className="text-sm text-accent-500 hover:underline">
+                Inventory
+              </Link>
+            }
           />
-          <Row label="Disk free" value={host?.disk_free_gb != null ? `${host.disk_free_gb} Gi` : "—"} />
-          <Row label="Disk total" value={host?.disk_total_gb != null ? `${host.disk_total_gb} Gi` : "—"} />
-        </Card>
-        <Card title="Phone counts">
-          {Object.entries(host?.phone_counts || {}).map(([k, v]) => (
-            <Row key={k} label={k} value={String(v)} />
-          ))}
-          {!host && <div className="text-slate-500">Loading…</div>}
-        </Card>
+          <div className="px-4 py-3">
+            {counts.length ? (
+              <div className="space-y-1 text-sm">
+                {counts.map(([k, v]) => (
+                  <div
+                    key={k}
+                    className="flex justify-between gap-4 border-b border-surface-border py-2.5 last:border-b-0 dark:border-ink-700"
+                  >
+                    <span className="capitalize text-ink-555">{k}</span>
+                    <span className="font-display text-lg font-semibold text-ink-900 dark:text-white">{v}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-6 text-sm text-ink-555">
+                {host ? "No phones reported yet. Create a phone to populate counts." : "Loading…"}
+              </div>
+            )}
+          </div>
+        </Panel>
       </div>
     </div>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function UsageBar({ label, percent, detail }: { label: string; percent: number | null; detail: string }) {
+  const pct = percent ?? 0;
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-white/70 p-5 dark:border-slate-800 dark:bg-ink-900/60">
-      <h2 className="mb-3 font-display text-xl">{title}</h2>
-      <div className="space-y-2 text-sm">{children}</div>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-4 border-b border-slate-200/60 py-1.5 dark:border-slate-800">
-      <span className="text-slate-500">{label}</span>
-      <span>{value}</span>
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-semibold text-ink-900 dark:text-white">{label}</span>
+        <span className="text-ink-555">{percent != null ? `${percent}% used` : "—"}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-200/90 dark:bg-ink-800">
+        <div
+          className={`h-full rounded-full transition-all ${pct >= 90 ? "bg-danger-500" : pct >= 75 ? "bg-amber-500" : "bg-brand-500"}`}
+          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+        />
+      </div>
+      <div className="mt-1.5 text-xs text-ink-555">{detail}</div>
     </div>
   );
 }

@@ -48,7 +48,7 @@ class AndroidImage(BaseModel):
 class PhoneSpec(BaseModel):
     name: str
     image_id: str
-    profile_id: str = "pixel-like"
+    profile_id: str = "compact"
     cpus: int | None = None
     ram_mb: int | None = None
     disk_gb: int | None = None
@@ -100,18 +100,8 @@ class TaskRecord(BaseModel):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
+# Keep in sync with api/app/services/bootstrap.py. Compact is the create default.
 DEFAULT_PROFILES = [
-    DeviceProfile(
-        id="pixel-like",
-        name="Pixel-like",
-        cpus=2,
-        ram_mb=2048,
-        disk_gb=8,
-        width=1080,
-        height=1920,
-        dpi=420,
-        description="Default phone profile for low-RAM hosts",
-    ),
     DeviceProfile(
         id="compact",
         name="Compact",
@@ -121,6 +111,39 @@ DEFAULT_PROFILES = [
         width=720,
         height=1280,
         dpi=320,
-        description="Smaller profile for nested Hyper-V / 6 GiB hosts",
+        description="Best default for nested Hyper-V / low-RAM hosts (≈1.5 GiB)",
+    ),
+    DeviceProfile(
+        id="pixel-like",
+        name="Pixel-like",
+        cpus=2,
+        ram_mb=2048,
+        disk_gb=8,
+        width=1080,
+        height=1920,
+        dpi=420,
+        description="Standard phone profile (1080p, 2 GiB)",
+    ),
+    DeviceProfile(
+        id="high-dpi",
+        name="High-DPI",
+        cpus=2,
+        ram_mb=2048,
+        disk_gb=10,
+        width=1440,
+        height=3120,
+        dpi=560,
+        description="Tall high-density phone display for UI/layout testing",
+    ),
+    DeviceProfile(
+        id="tablet-like",
+        name="Tablet-like",
+        cpus=3,
+        ram_mb=3072,
+        disk_gb=16,
+        width=1200,
+        height=1920,
+        dpi=280,
+        description="Tablet form factor; needs more host RAM than compact",
     ),
 ]

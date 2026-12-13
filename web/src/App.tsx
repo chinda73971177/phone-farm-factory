@@ -15,6 +15,7 @@ import { BackupsPage } from "./pages/BackupsPage";
 import { TasksPage } from "./pages/TasksPage";
 import { MonitoringPage } from "./pages/MonitoringPage";
 import { UsersPage } from "./pages/UsersPage";
+import { AgentsPage } from "./pages/AgentsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PhoneConsolePage } from "./pages/PhoneConsolePage";
 
@@ -48,6 +49,7 @@ export default function App() {
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/monitoring" element={<MonitoringPage />} />
                 <Route path="/users" element={<UsersPage />} />
+                <Route path="/agents" element={<AgentsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Routes>
             </Shell>

@@ -7,12 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, SessionLocal, engine
-from .routers import auth, catalog, phones
+from .routers import agents, auth, catalog, phones
 from .services.bootstrap import bootstrap
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    settings.assert_secure_enough()
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
@@ -27,6 +28,9 @@ app = FastAPI(
     version="0.1.0",
     description="Control plane for Android cloud phones on KVM/Cuttlefish",
     lifespan=lifespan,
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
 
 app.add_middleware(
@@ -40,6 +44,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(phones.router)
 app.include_router(catalog.router)
+app.include_router(agents.router)
 
 
 @app.get("/api/health")

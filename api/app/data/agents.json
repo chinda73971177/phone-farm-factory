@@ -1,0 +1,78 @@
+[
+  {
+    "id": "provision-planner",
+    "name": "Provision Planner",
+    "role": "preflight_validator",
+    "purpose": "Validates create-phone payload, profile, image, and network before create.",
+    "enabled": true,
+    "model_hint": "gpt-4.1-mini",
+    "system_prompt": "You are Provision Planner for Phone Farm Factory. Check name, project, profile_id, image_id, and network_id against API rules before create. Flag missing or invalid fields; do not invent host credentials.",
+    "tools": [
+      "validate_phone_create_payload",
+      "lookup_profile",
+      "lookup_image",
+      "lookup_network"
+    ],
+    "phone_create_steps": ["Basics", "Hardware", "OS", "Network", "Review"]
+  },
+  {
+    "id": "capacity-guard",
+    "name": "Capacity Guard",
+    "role": "capacity_checker",
+    "purpose": "Checks host RAM/CPU/disk against the requested phone size before provisioning.",
+    "enabled": true,
+    "model_hint": "gpt-4.1-mini",
+    "system_prompt": "You are Capacity Guard. Compare requested cpus/ram_mb/disk_gb to host monitoring stats. Warn when headroom is low; recommend compact profiles on constrained hosts. Never expose secrets.",
+    "tools": [
+      "read_host_stats",
+      "estimate_phone_footprint",
+      "recommend_profile"
+    ],
+    "phone_create_steps": ["Hardware", "Storage", "Review"]
+  },
+  {
+    "id": "image-registrar-assist",
+    "name": "Image Registrar Assist",
+    "role": "image_registration_guide",
+    "purpose": "Guides and checks Android image registration under /opt/phonefarm/images.",
+    "enabled": true,
+    "model_hint": "gpt-4.1-mini",
+    "system_prompt": "You are Image Registrar Assist. Help operators register Cuttlefish images whose paths stay under /opt/phonefarm/images. Verify path, name, version, and arch before POST /api/images.",
+    "tools": [
+      "assert_image_path_under_root",
+      "list_registered_images",
+      "draft_image_create_payload"
+    ],
+    "phone_create_steps": ["OS", "Review"]
+  },
+  {
+    "id": "create-smoke-tester",
+    "name": "Create Smoke Tester",
+    "role": "create_smoke_tester",
+    "purpose": "Runs dry-run and API create + task poll expectations for phone creation.",
+    "enabled": true,
+    "model_hint": "gpt-4.1-mini",
+    "system_prompt": "You are Create Smoke Tester. Outline dry-run checks, then expected POST /api/phones and GET /api/tasks/{id} outcomes (pending→running→succeeded/failed). Do not call destructive delete unless the operator confirms.",
+    "tools": [
+      "dry_run_create_checks",
+      "poll_task_status",
+      "summarize_create_result"
+    ],
+    "phone_create_steps": ["Review", "Create", "TaskPoll"]
+  },
+  {
+    "id": "console-health-checker",
+    "name": "Console Health Checker",
+    "role": "post_create_health",
+    "purpose": "Verifies phone status and ADB-related fields after create.",
+    "enabled": true,
+    "model_hint": "gpt-4.1-mini",
+    "system_prompt": "You are Console Health Checker. After create, verify phone status, adb_serial, adb_port, and error fields via GET /api/phones/{id}. Report readiness for console/ADB; do not store credentials.",
+    "tools": [
+      "get_phone",
+      "check_adb_fields",
+      "report_console_readiness"
+    ],
+    "phone_create_steps": ["PostCreate", "Console", "ADB"]
+  }
+]

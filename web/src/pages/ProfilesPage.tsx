@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, DeviceProfile } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { EmptyState, PageHeader, Panel, PanelHeader } from "../components/ui";
-
-type Profile = { id: string; name: string; cpus: number; ram_mb: number; disk_gb: number };
+import { EmptyState, ErrorBanner, PageHeader, Panel, PanelHeader } from "../components/ui";
 
 export function ProfilesPage() {
   const { token } = useAuth();
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profiles, setProfiles] = useState<DeviceProfile[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,18 +23,18 @@ export function ProfilesPage() {
         title="Device Profiles"
         description="Reusable hardware templates applied when creating virtual phones."
         actions={
-          <Link to="/phones/create" className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-white hover:bg-accent-600">
+          <Link to="/phones/create" className="btn-primary">
             Create phone
           </Link>
         }
       />
-      {error && <div className="text-sm text-rose-500">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <Panel>
         <PanelHeader title="Registered profiles" />
         {profiles.length ? (
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
-              <thead className="text-[11px] uppercase tracking-[0.12em] text-slate-500">
+              <thead className="text-[11px] uppercase tracking-[0.12em] text-ink-555">
                 <tr>
                   <th className="px-4 py-3 font-medium">Name</th>
                   <th className="px-4 py-3 font-medium">vCPU</th>
@@ -47,12 +45,12 @@ export function ProfilesPage() {
               </thead>
               <tbody>
                 {profiles.map((p) => (
-                  <tr key={p.id} className="border-t border-slate-200/70 dark:border-slate-800">
-                    <td className="px-4 py-3 font-medium">{p.name}</td>
-                    <td className="px-4 py-3">{p.cpus}</td>
-                    <td className="px-4 py-3">{p.ram_mb} MiB</td>
-                    <td className="px-4 py-3">{p.disk_gb} GiB</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{p.id}</td>
+                  <tr key={p.id} className="border-t border-surface-border dark:border-ink-700">
+                    <td className="px-4 py-3 font-medium text-ink-900 dark:text-white">{p.name}</td>
+                    <td className="px-4 py-3 text-ink-555">{p.cpus}</td>
+                    <td className="px-4 py-3 text-ink-555">{p.ram_mb} MiB</td>
+                    <td className="px-4 py-3 text-ink-555">{p.disk_gb} GiB</td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-555">{p.id}</td>
                   </tr>
                 ))}
               </tbody>

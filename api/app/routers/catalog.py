@@ -5,14 +5,32 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
-from ..models import AndroidImage, DeviceProfile, Network, RoleName, User
+from ..models import AndroidImage, DeviceProfile, Network, Phone, RoleName, Task, User
 from ..schemas import HostStatsOut, ImageCreate, ImageOut, NetworkOut, ProfileOut, TaskOut, UserCreate, UserOut
 from ..security import get_current_user, hash_password, require_roles
 from ..services.host_stats import collect_host_stats
-from ..models import Task
 
 router = APIRouter(tags=["catalog"])
+
+
+def _owned_phone_ids(db: Session, user: User) -> set[str]:
+    rows = db.query(Phone.id).filter(Phone.owner_id == user.id).all()
+    return {row[0] for row in rows}
+
+
+def _assert_image_path(raw: str) -> Path:
+    root = Path(settings.phonefarm_images_root).resolve()
+    path = Path(raw).expanduser().resolve()
+    if not path.is_relative_to(root):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Image path must be under {root}",
+        )
+    if not path.exists():
+        raise HTTPException(status_code=400, detail=f"Image path does not exist: {raw}")
+    return path
 
 
 @router.get("/api/profiles", response_model=list[ProfileOut])
@@ -34,14 +52,16 @@ def create_image(
     user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
 ) -> AndroidImage:
     _ = user
-    path = Path(body.path)
-    if not path.exists():
-        raise HTTPException(status_code=400, detail=f"Image path does not exist: {body.path}")
+    path = _assert_image_path(body.path)
     size = 0
     if path.is_file():
         size = path.stat().st_size
     elif path.is_dir():
-        size = sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+        # Cheap size estimate only — never walk multi‑GB CF trees (that can 500 the API).
+        try:
+            size = sum(p.stat().st_size for p in path.glob("*.img") if p.is_file())
+        except OSError:
+            size = 0
     image = AndroidImage(name=body.name, version=body.version, arch=body.arch, path=str(path), size_bytes=size)
     db.add(image)
     db.commit()
@@ -57,23 +77,29 @@ def list_networks(db: Session = Depends(get_db), user: User = Depends(get_curren
 
 @router.get("/api/tasks", response_model=list[TaskOut])
 def list_tasks(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> list[Task]:
-    _ = user
-    return db.query(Task).order_by(Task.created_at.desc()).limit(100).all()
+    q = db.query(Task).order_by(Task.created_at.desc())
+    if user.role != RoleName.admin:
+        owned = _owned_phone_ids(db, user)
+        if not owned:
+            return []
+        q = q.filter(Task.phone_id.in_(owned))
+    return q.limit(100).all()
 
 
 @router.get("/api/tasks/{task_id}", response_model=TaskOut)
 def get_task(task_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Task:
-    _ = user
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    if user.role != RoleName.admin:
+        if not task.phone_id or task.phone_id not in _owned_phone_ids(db, user):
+            raise HTTPException(status_code=404, detail="Task not found")
     return task
 
 
 @router.get("/api/monitoring/host", response_model=HostStatsOut)
 def host_stats(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict:
-    _ = user
-    return collect_host_stats(db)
+    return collect_host_stats(db, user=user)
 
 
 @router.get("/api/users", response_model=list[UserOut])

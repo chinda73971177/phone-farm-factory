@@ -25,40 +25,35 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <div className="flex min-h-screen items-center justify-center bg-ztc-bg px-4">
       <form
         onSubmit={onSubmit}
-        className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white/90 p-8 shadow-xl shadow-sky-500/5 backdrop-blur dark:border-slate-800 dark:bg-ink-900/90"
+        className="w-full max-w-[360px] rounded-lg border border-ztc-border bg-white p-6 shadow-card"
       >
-        <div className="mb-6">
-          <div className="font-display text-3xl font-semibold">Phone Farm Factory</div>
-          <p className="mt-2 text-sm text-slate-500">Sign in to manage virtual Android phones.</p>
-        </div>
-        <label className="mb-4 block text-sm">
+        <h1 className="text-[15px] font-semibold text-ztc-text">Phone Farm</h1>
+        <p className="mt-1 text-[13px] text-ztc-muted">Sign in to this host.</p>
+        <label className="mt-6 block text-[13px] text-ztc-text">
           Email
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-ink-950"
+            className="field-input"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             type="email"
             required
           />
         </label>
-        <label className="mb-4 block text-sm">
+        <label className="mt-4 block text-[13px] text-ztc-text">
           Password
           <input
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-ink-950"
+            className="field-input"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             type="password"
             required
           />
         </label>
-        {error && <div className="mb-3 text-sm text-red-500">{error}</div>}
-        <button
-          disabled={busy}
-          className="w-full rounded-md bg-accent-500 px-4 py-2.5 font-medium text-white hover:bg-accent-600 disabled:opacity-60"
-        >
+        {error && <div className="mt-3 text-[13px] text-ztc-red">{error}</div>}
+        <button disabled={busy} className="btn-primary mt-6 w-full">
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>

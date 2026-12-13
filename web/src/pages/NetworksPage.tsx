@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, Network } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { EmptyState, PageHeader, Panel, PanelHeader } from "../components/ui";
-
-type Network = { id: string; name: string; cidr: string };
 
 export function NetworksPage() {
   const { token } = useAuth();
@@ -45,7 +43,7 @@ export function NetworksPage() {
               </thead>
               <tbody>
                 {networks.map((n) => (
-                  <tr key={n.id} className="border-t border-slate-200/70 dark:border-slate-800">
+                  <tr key={n.id} className="border-t border-slate-200/70 dark:border-ink-700">
                     <td className="px-4 py-3 font-medium">{n.name}</td>
                     <td className="px-4 py-3 font-mono text-xs">{n.cidr}</td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-500">{n.id}</td>

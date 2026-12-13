@@ -1,14 +1,17 @@
 [Unit]
 Description=Phone Farm Factory API (host engine access)
-After=network-online.target docker.service postgresql.service
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/home/zidane/phone-farm-factory/api
-EnvironmentFile=/home/zidane/phone-farm-factory/.env
+# CVD ValidateHostConfiguration requires these; systemd root has empty Groups by default.
+SupplementaryGroups=kvm cvdnetwork render virtaccess
+WorkingDirectory=__PHONEFARM_ROOT__/api
+EnvironmentFile=__PHONEFARM_ROOT__/.env
 Environment=PATH=/opt/phonefarm/venv/bin:/usr/local/bin:/usr/bin:/bin
+# Keep PHONEFARM_ENV=development for lab installs until secrets are rotated for production.
 ExecStart=/opt/phonefarm/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 Restart=on-failure
 RestartSec=5

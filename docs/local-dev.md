@@ -51,6 +51,30 @@ pip install -e .
 phonefarm-engine host-facts
 ```
 
+## 6. Tests
+
+### Offline API tests (pytest, no Cuttlefish)
+
+Deterministic tests under `api/tests/` cover phone-name validation, login + create-phone (mocked engine), and task ownership scoping.
+
+```bash
+cd api
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+pytest
+```
+
+### Host smoke: create-phone against a running API
+
+With the API on `localhost:8000` and credentials in `.env` (does **not** require Cuttlefish to succeed):
+
+```bash
+bash scripts/host/test-phone-create.sh
+```
+
+The script logs in, lists profiles/images/networks, attempts create with the `compact` profile, prints task status, and accepts either a created task or a clear API/engine error.
+
 ## Public GitHub checklist
 
 - [ ] No `.env` committed
