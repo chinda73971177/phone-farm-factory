@@ -56,6 +56,18 @@ class EngineBridge:
         result = self._run(["start-phone", phone_id], timeout=900)
         return result if isinstance(result, dict) else {"raw": result}
 
+    def reboot_phone(self, phone_id: str) -> dict[str, Any]:
+        result = self._run(["reboot-phone", phone_id], timeout=900)
+        return result if isinstance(result, dict) else {"raw": result}
+
+    def phone_status(self, phone_id: str) -> dict[str, Any]:
+        result = self._run(["phone-status", phone_id], timeout=60)
+        return result if isinstance(result, dict) else {"raw": result}
+
+    def phone_logs(self, phone_id: str, lines: int = 120) -> dict[str, Any]:
+        result = self._run(["phone-logs", phone_id, "--lines", str(lines)], timeout=30)
+        return result if isinstance(result, dict) else {"raw": result}
+
     def delete_phone(self, phone_id: str) -> None:
         self._run(["delete-phone", phone_id], timeout=180)
 

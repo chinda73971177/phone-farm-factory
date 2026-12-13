@@ -11,8 +11,19 @@ from ..security import hash_password
 
 AGENTS_SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "agents.json"
 
-# Keep compact first / as the create-wizard default for 8 GiB nested Hyper-V hosts.
+# Fast is first / create-wizard default: small display = much snappier SwiftShader on nested HV.
 DEFAULT_PROFILES = [
+    {
+        "id": "fast",
+        "name": "Fast",
+        "cpus": 2,
+        "ram_mb": 2048,
+        "disk_gb": 8,
+        "width": 480,
+        "height": 854,
+        "dpi": 160,
+        "description": "Snappy default (480p, 2 GiB) — best responsiveness on nested Hyper-V",
+    },
     {
         "id": "compact",
         "name": "Compact",
@@ -22,7 +33,7 @@ DEFAULT_PROFILES = [
         "width": 720,
         "height": 1280,
         "dpi": 320,
-        "description": "Best default for nested Hyper-V / low-RAM hosts (≈1.5 GiB)",
+        "description": "Balanced 720p phone (≈1.5 GiB)",
     },
     {
         "id": "pixel-like",
@@ -175,6 +186,18 @@ def _ensure_operator(db: Session) -> None:
     )
 
 
+def _seed_profiles(db: Session) -> None:
+    for profile in DEFAULT_PROFILES:
+        existing = db.get(DeviceProfile, profile["id"])
+        if existing:
+            for key, value in profile.items():
+                if key == "id":
+                    continue
+                setattr(existing, key, value)
+        else:
+            db.add(DeviceProfile(**profile))
+
+
 def bootstrap(db: Session) -> None:
     if not db.query(User).filter(User.email == settings.phonefarm_admin_email).first():
         admin_username = "admin"
@@ -193,9 +216,7 @@ def bootstrap(db: Session) -> None:
     if not db.query(Project).filter(Project.name == "default").first():
         db.add(Project(name="default", description="Default project"))
 
-    for profile in DEFAULT_PROFILES:
-        if not db.get(DeviceProfile, profile["id"]):
-            db.add(DeviceProfile(**profile))
+    _seed_profiles(db)
 
     if not db.query(Network).filter(Network.name == "phonefarm").first():
         db.add(

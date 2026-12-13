@@ -4,6 +4,9 @@
 *.pem
 *.key
 secrets/
+# Local lab helpers often embed host passwords — never publish
+scripts/windows/_tmp_*
+**/_tmp_*
 __pycache__/
 *.pyc
 .venv/

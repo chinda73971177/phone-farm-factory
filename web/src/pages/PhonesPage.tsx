@@ -212,27 +212,22 @@ export function PhonesPage() {
     const ids = list.map((p) => p.id);
     markBusy(ids, true);
     try {
-      const results = await Promise.allSettled(
-        list.map((p) =>
-          action === "start" ? api.startPhone(token, p.id) : api.stopPhone(token, p.id),
-        ),
-      );
-      const failed = results
-        .map((r, i) =>
-          r.status === "rejected"
-            ? `${list[i].name}: ${r.reason instanceof Error ? r.reason.message : "failed"}`
-            : null,
-        )
-        .filter(Boolean) as string[];
+      const res =
+        action === "start"
+          ? await api.bulkStartPhones(token, ids)
+          : await api.bulkStopPhones(token, ids);
       await refresh();
-      if (failed.length) {
-        setError(failed.join("; "));
+      if (res.errors?.length) {
+        setError(res.errors.map((e) => `${e.name}: ${e.error}`).join("; "));
         setStatusMsg(null);
       } else {
         setStatusMsg(
-          `${action === "start" ? "Started" : "Stopped"} ${list.length} phone${list.length === 1 ? "" : "s"}`,
+          `${action === "start" ? "Start" : "Stop"} queued for ${list.length} phone${list.length === 1 ? "" : "s"}`,
         );
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `${action} failed`);
+      setStatusMsg(null);
     } finally {
       markBusy(ids, false);
       setBulkBusy(false);

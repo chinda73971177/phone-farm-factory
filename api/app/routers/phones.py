@@ -13,6 +13,7 @@ from ..db import get_db
 from ..models import AndroidImage, DeviceProfile, Phone, PhoneStatus, Project, RoleName, Task, TaskStatus, User
 from ..schemas import (
     PhoneBroadcastInput,
+    PhoneBulkIds,
     PhoneCreate,
     PhoneInputAction,
     PhoneInputBatch,
@@ -230,7 +231,7 @@ def create_phone(
                 result = engine_bridge.create_phone(
                     name=p.name,
                     image_id=p.image_id or "",
-                    profile_id=p.profile_id or "compact",
+                    profile_id=p.profile_id or "fast",
                     project=body.project,
                     cpus=p.cpus,
                     ram_mb=p.ram_mb,
@@ -272,6 +273,134 @@ def create_phone(
     return task
 
 
+def _apply_engine_start_result(phone: Phone, result: dict) -> None:
+    phone.status = PhoneStatus(result.get("status", PhoneStatus.running.value))
+    phone.error = result.get("error")
+    meta = dict(phone.meta or {})
+    if result.get("id"):
+        meta["engine_id"] = result["id"]
+    md = result.get("metadata") or result.get("meta") or {}
+    for key in ("webrtc_device_id", "webrtc_url", "cvd_group", "cvd_instance"):
+        if md.get(key):
+            meta[key] = md[key]
+    phone.meta = meta
+    if result.get("adb_port"):
+        phone.adb_port = result.get("adb_port")
+    if result.get("adb_serial"):
+        phone.adb_serial = result.get("adb_serial")
+    if result.get("webrtc_port"):
+        phone.webrtc_port = result.get("webrtc_port")
+
+
+def _phones_for_bulk(db: Session, user: User, phone_ids: list[str]) -> list[Phone]:
+    phones: list[Phone] = []
+    for pid in phone_ids:
+        phone = db.get(Phone, pid)
+        if not phone or phone.status == PhoneStatus.deleted:
+            raise HTTPException(status_code=404, detail=f"Phone not found: {pid}")
+        if not _can_access(user, phone):
+            raise HTTPException(status_code=403, detail=f"Forbidden: {pid}")
+        phones.append(phone)
+    return phones
+
+
+def _bulk_power_async(phone_ids: list[str], actor_id: str, action: str) -> None:
+    """Run start/stop/reboot in background so HTTP does not sit on 900s CVD boots."""
+    from ..db import SessionLocal
+    from ..services.audit import write_audit
+
+    local = SessionLocal()
+    try:
+        for pid in phone_ids:
+            phone = local.get(Phone, pid)
+            if not phone or phone.status == PhoneStatus.deleted:
+                continue
+            phone.status = PhoneStatus.booting if action in {"start", "reboot"} else PhoneStatus.stopping
+            phone.error = None
+            phone.updated_at = _utcnow()
+            local.commit()
+            engine_id = (phone.meta or {}).get("engine_id") or phone.id
+            try:
+                if action == "start":
+                    result = engine_bridge.start_phone(str(engine_id))
+                    _apply_engine_start_result(phone, result)
+                elif action == "reboot":
+                    result = engine_bridge.reboot_phone(str(engine_id))
+                    _apply_engine_start_result(phone, result)
+                else:
+                    result = engine_bridge.stop_phone(str(engine_id))
+                    phone.status = PhoneStatus(result.get("status", PhoneStatus.stopped.value))
+                    phone.error = None
+                phone.updated_at = _utcnow()
+                write_audit(
+                    local,
+                    action=f"phone.{action}",
+                    actor_id=actor_id,
+                    resource_type="phone",
+                    resource_id=phone.id,
+                    detail={"name": phone.name, "status": phone.status.value, "bulk": True},
+                )
+            except Exception as exc:  # noqa: BLE001
+                phone.status = PhoneStatus.error
+                phone.error = str(exc)
+                phone.updated_at = _utcnow()
+            local.commit()
+    finally:
+        local.close()
+
+
+@router.post("/bulk/start")
+def bulk_start_phones(
+    body: PhoneBulkIds,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> dict:
+    """Queue start for many phones (sequential background work — safer on nested KVM)."""
+    phones = _phones_for_bulk(db, user, body.phone_ids)
+    for phone in phones:
+        phone.status = PhoneStatus.booting
+        phone.error = None
+        phone.updated_at = _utcnow()
+    db.commit()
+    ids = [p.id for p in phones]
+    threading.Thread(target=_bulk_power_async, args=(ids, user.id, "start"), daemon=True).start()
+    return {"ok": True, "accepted": True, "action": "start", "phone_ids": ids, "results": [], "errors": []}
+
+
+@router.post("/bulk/stop")
+def bulk_stop_phones(
+    body: PhoneBulkIds,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> dict:
+    phones = _phones_for_bulk(db, user, body.phone_ids)
+    for phone in phones:
+        phone.status = PhoneStatus.stopping
+        phone.error = None
+        phone.updated_at = _utcnow()
+    db.commit()
+    ids = [p.id for p in phones]
+    threading.Thread(target=_bulk_power_async, args=(ids, user.id, "stop"), daemon=True).start()
+    return {"ok": True, "accepted": True, "action": "stop", "phone_ids": ids, "results": [], "errors": []}
+
+
+@router.post("/bulk/reboot")
+def bulk_reboot_phones(
+    body: PhoneBulkIds,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> dict:
+    phones = _phones_for_bulk(db, user, body.phone_ids)
+    for phone in phones:
+        phone.status = PhoneStatus.booting
+        phone.error = None
+        phone.updated_at = _utcnow()
+    db.commit()
+    ids = [p.id for p in phones]
+    threading.Thread(target=_bulk_power_async, args=(ids, user.id, "reboot"), daemon=True).start()
+    return {"ok": True, "accepted": True, "action": "reboot", "phone_ids": ids, "results": [], "errors": []}
+
+
 @router.post("/{phone_id}/start", response_model=PhoneOut)
 def start_phone(
     phone_id: str,
@@ -286,22 +415,7 @@ def start_phone(
     try:
         engine_id = (phone.meta or {}).get("engine_id") or phone_id
         result = engine_bridge.start_phone(str(engine_id))
-        phone.status = PhoneStatus(result.get("status", PhoneStatus.running.value))
-        phone.error = result.get("error")
-        meta = dict(phone.meta or {})
-        if result.get("id"):
-            meta["engine_id"] = result["id"]
-        for key in ("webrtc_device_id", "webrtc_url", "cvd_group", "cvd_instance"):
-            md = result.get("metadata") or result.get("meta") or {}
-            if md.get(key):
-                meta[key] = md[key]
-        phone.meta = meta
-        if result.get("adb_port"):
-            phone.adb_port = result.get("adb_port")
-        if result.get("adb_serial"):
-            phone.adb_serial = result.get("adb_serial")
-        if result.get("webrtc_port"):
-            phone.webrtc_port = result.get("webrtc_port")
+        _apply_engine_start_result(phone, result)
     except Exception as exc:  # noqa: BLE001
         phone.status = PhoneStatus.error
         phone.error = str(exc)
@@ -355,6 +469,131 @@ def stop_phone(
     return phone
 
 
+@router.post("/{phone_id}/reboot", response_model=PhoneOut)
+def reboot_phone(
+    phone_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> Phone:
+    phone = db.get(Phone, phone_id)
+    if not phone:
+        raise HTTPException(status_code=404, detail="Phone not found")
+    if not _can_access(user, phone):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    try:
+        engine_id = (phone.meta or {}).get("engine_id") or phone_id
+        result = engine_bridge.reboot_phone(str(engine_id))
+        _apply_engine_start_result(phone, result)
+    except Exception as exc:  # noqa: BLE001
+        phone.status = PhoneStatus.error
+        phone.error = str(exc)
+    phone.updated_at = _utcnow()
+    from ..services.audit import write_audit
+
+    write_audit(
+        db,
+        action="phone.reboot",
+        actor_id=user.id,
+        resource_type="phone",
+        resource_id=phone.id,
+        detail={"name": phone.name, "status": phone.status.value},
+    )
+    db.commit()
+    db.refresh(phone)
+    return phone
+
+
+@router.post("/{phone_id}/status/sync")
+def sync_phone_status(
+    phone_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(RoleName.admin, RoleName.operator)),
+) -> dict:
+    """Refresh registry status from live ADB / engine phone-status."""
+    phone = db.get(Phone, phone_id)
+    if not phone or phone.status == PhoneStatus.deleted:
+        raise HTTPException(status_code=404, detail="Phone not found")
+    if not _can_access(user, phone):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    engine_id = (phone.meta or {}).get("engine_id") or phone_id
+    try:
+        live = engine_bridge.phone_status(str(engine_id))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    engine_phone = (live.get("phone") or {}) if isinstance(live, dict) else {}
+    status_val = engine_phone.get("status")
+    if status_val:
+        try:
+            phone.status = PhoneStatus(status_val)
+        except ValueError:
+            pass
+    if engine_phone.get("adb_serial"):
+        phone.adb_serial = engine_phone.get("adb_serial")
+    if engine_phone.get("adb_port"):
+        phone.adb_port = engine_phone.get("adb_port")
+    if engine_phone.get("error") is not None:
+        phone.error = engine_phone.get("error")
+    phone.updated_at = _utcnow()
+    db.commit()
+    db.refresh(phone)
+    return {"phone": PhoneOut.model_validate(phone).model_dump(mode="json"), "live": live.get("live") if isinstance(live, dict) else live}
+
+
+@router.get("/{phone_id}/logs")
+def phone_logs(
+    phone_id: str,
+    lines: int = 120,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    phone = db.get(Phone, phone_id)
+    if not phone or phone.status == PhoneStatus.deleted:
+        raise HTTPException(status_code=404, detail="Phone not found")
+    if not _can_access(user, phone):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    lines = max(20, min(int(lines or 120), 500))
+    engine_id = (phone.meta or {}).get("engine_id") or phone_id
+    try:
+        return engine_bridge.phone_logs(str(engine_id), lines=lines)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.get("/{phone_id}/props")
+def phone_props(
+    phone_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """Key Android getprop values for diagnostics."""
+    from ..services.adb_input import AdbInputError, getprop
+
+    phone = db.get(Phone, phone_id)
+    if not phone or phone.status == PhoneStatus.deleted:
+        raise HTTPException(status_code=404, detail="Phone not found")
+    if not _can_access(user, phone):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    serial = _require_adb_serial(phone)
+    keys = [
+        "sys.boot_completed",
+        "ro.build.version.release",
+        "ro.product.model",
+        "ro.build.display.id",
+        "dalvik.vm.heapsize",
+        "ro.sf.lcd_density",
+    ]
+    props: dict[str, str] = {}
+    try:
+        for key in keys:
+            try:
+                props[key] = getprop(serial, key)
+            except AdbInputError:
+                props[key] = ""
+    except AdbInputError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"phone_id": phone.id, "adb_serial": serial, "props": props}
+
+
 @router.get("/{phone_id}/endpoints")
 def phone_endpoints(
     phone_id: str,
@@ -370,6 +609,7 @@ def phone_endpoints(
     meta = phone.meta or {}
     device_id = meta.get("webrtc_device_id")
     console = f"/devices/{device_id}/files/client.html" if device_id else None
+    base = f"/api/phones/{phone.id}"
     return {
         "phone_id": phone.id,
         "adb_serial": phone.adb_serial,
@@ -384,9 +624,18 @@ def phone_endpoints(
             "webrtc_proxy": "/webrtc-proxy/",
             "operator_direct_http": "http://192.168.1.200:1080/",
             "operator_proxy_direct": "http://192.168.1.200:8446/",
-            "input_api": f"/api/phones/{phone.id}/input",
-            "input_batch_api": f"/api/phones/{phone.id}/input/batch",
-            "screenshot": f"/api/phones/{phone.id}/screenshot",
+            "input_api": f"{base}/input",
+            "input_batch_api": f"{base}/input/batch",
+            "screenshot": f"{base}/screenshot",
+            "start": f"{base}/start",
+            "stop": f"{base}/stop",
+            "reboot": f"{base}/reboot",
+            "status_sync": f"{base}/status/sync",
+            "logs": f"{base}/logs",
+            "props": f"{base}/props",
+            "bulk_start": "/api/phones/bulk/start",
+            "bulk_stop": "/api/phones/bulk/stop",
+            "bulk_reboot": "/api/phones/bulk/reboot",
         },
     }
 

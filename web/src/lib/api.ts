@@ -149,6 +149,31 @@ export const api = {
     request<Task>("/api/phones", { method: "POST", body: JSON.stringify(payload) }, token),
   startPhone: (token: string, id: string) => request<Phone>(`/api/phones/${id}/start`, { method: "POST" }, token),
   stopPhone: (token: string, id: string) => request<Phone>(`/api/phones/${id}/stop`, { method: "POST" }, token),
+  rebootPhone: (token: string, id: string) => request<Phone>(`/api/phones/${id}/reboot`, { method: "POST" }, token),
+  bulkStartPhones: (token: string, phone_ids: string[]) =>
+    request<{ ok: boolean; results: unknown[]; errors: Array<{ phone_id: string; name: string; error: string }> }>(
+      `/api/phones/bulk/start`,
+      { method: "POST", body: JSON.stringify({ phone_ids }) },
+      token,
+    ),
+  bulkStopPhones: (token: string, phone_ids: string[]) =>
+    request<{ ok: boolean; results: unknown[]; errors: Array<{ phone_id: string; name: string; error: string }> }>(
+      `/api/phones/bulk/stop`,
+      { method: "POST", body: JSON.stringify({ phone_ids }) },
+      token,
+    ),
+  bulkRebootPhones: (token: string, phone_ids: string[]) =>
+    request<{ ok: boolean; results: unknown[]; errors: Array<{ phone_id: string; name: string; error: string }> }>(
+      `/api/phones/bulk/reboot`,
+      { method: "POST", body: JSON.stringify({ phone_ids }) },
+      token,
+    ),
+  syncPhoneStatus: (token: string, id: string) =>
+    request<{ phone: Phone; live: Record<string, unknown> }>(`/api/phones/${id}/status/sync`, { method: "POST" }, token),
+  phoneLogs: (token: string, id: string, lines = 120) =>
+    request<{ phone_id: string; path: string; lines: string }>(`/api/phones/${id}/logs?lines=${lines}`, {}, token),
+  phoneProps: (token: string, id: string) =>
+    request<{ phone_id: string; adb_serial: string; props: Record<string, string> }>(`/api/phones/${id}/props`, {}, token),
   deletePhone: (token: string, id: string) => request(`/api/phones/${id}`, { method: "DELETE" }, token),
   phoneEndpoints: (token: string, id: string) =>
     request<{ phone_id: string; webrtc_device_id?: string; endpoints: Record<string, string | null> }>(

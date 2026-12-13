@@ -71,6 +71,11 @@ def ensure_online(serial: str) -> None:
         raise AdbInputError(f"adb device not ready: {serial} state={current}")
 
 
+def getprop(serial: str, key: str, timeout: int = 15) -> str:
+    ensure_online(serial)
+    return _run(serial, ["shell", "getprop", key], timeout=timeout)
+
+
 def run_action(serial: str, action: dict[str, Any]) -> dict[str, Any]:
     ensure_online(serial)
     kind = str(action.get("type") or action.get("action") or "").lower()

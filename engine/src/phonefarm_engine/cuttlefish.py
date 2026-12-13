@@ -187,7 +187,7 @@ class CuttlefishBackend:
                     f"--x_res={phone.width}",
                     f"--y_res={phone.height}",
                     f"--dpi={phone.dpi}",
-                    # Lower FPS cuts SwiftShader + WebRTC encode cost on nested Hyper-V.
+                    # 30 FPS + small "fast" profile resolution keeps SwiftShader usable.
                     "--refresh_rate_hz=30",
                     "--report_anonymous_usage_stats=n",
                     "--start_webrtc=true",

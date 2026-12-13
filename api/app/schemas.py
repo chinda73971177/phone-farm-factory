@@ -13,7 +13,7 @@ _PROJECT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 # Defaults mirrored by CreatePhonePage (compact suits 8 GiB nested Hyper-V).
-DEFAULT_PHONE_PROFILE_ID = "compact"
+DEFAULT_PHONE_PROFILE_ID = "fast"
 DEFAULT_PHONE_PROJECT = "default"
 
 
@@ -230,6 +230,12 @@ class PhoneBroadcastInput(BaseModel):
     # When set, tap/swipe coords are mapped from this display size onto each phone.
     source_width: int | None = Field(default=None, ge=1, le=7680)
     source_height: int | None = Field(default=None, ge=1, le=7680)
+
+
+class PhoneBulkIds(BaseModel):
+    """Bulk start/stop/reboot by phone id list."""
+
+    phone_ids: list[str] = Field(min_length=1, max_length=64)
 
 
 class TaskOut(BaseModel):

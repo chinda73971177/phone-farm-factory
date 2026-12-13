@@ -4,15 +4,26 @@ Open-source Android cloud-phone platform for Ubuntu + KVM + Cuttlefish.
 
 Create, boot, manage, and remotely operate virtual Android smartphones from a web UI. Application services run in Docker; virtualization stays on the Linux host.
 
-This project targets the **TP final KVM — Parcours A** (real VM lifecycle management UI). See [docs/tp-final-kvm.md](docs/tp-final-kvm.md).
+This repository is the **GitHub livrable** for **TP final KVM — Parcours A**
+(real administration of virtualized Android phones). Full mapping to the subject PDF,
+architecture, journal example, limits, contributions, and AI bilan:
+**[docs/tp-final-kvm.md](docs/tp-final-kvm.md)** · subject:
+[docs/sujet-tp-final-kvm.pdf](docs/sujet-tp-final-kvm.pdf).
 
 ## What you get
 
 - Host install scripts for QEMU/KVM, libvirt, Open vSwitch, ADB, and Cuttlefish
 - `phonefarm-engine` CLI for image registration and phone lifecycle
-- FastAPI control plane with auth, RBAC, phones, images, tasks, monitoring
-- React dashboard with create-phone wizard and console shell
-- Docker Compose for PostgreSQL + API + Web
+- FastAPI control plane with auth, RBAC, phones, images, tasks, monitoring, audit
+- React dashboard with create-phone form, farm grid, and console / ADB control
+- Docker Compose for PostgreSQL + Web (API on host via systemd when using KVM)
+
+## Dependencies
+
+| Layer | Needs |
+| --- | --- |
+| App stack only | Docker + Docker Compose; optional Node 20+, Python 3.11+ |
+| Real phones | Ubuntu 22.04/24.04 x86_64, `/dev/kvm`, **8 vCPU / 16 GiB recommended**, 60+ GiB disk, Cuttlefish image |
 
 ## Architecture
 
@@ -25,26 +36,22 @@ Browser UI ──► FastAPI API ──► phonefarm-engine CLI ──► Cuttle
 - **Single-node first**, designed so a future compute-node agent can manage more hosts
 - Immutable Android system images + per-phone persistent disks
 - OVS bridge `br-phonefarm` (`10.88.0.0/24`) without moving the management NIC
+- Detail + configs: [docs/architecture.md](docs/architecture.md)
 
-## Requirements
+## Livrables GitHub (sujet)
 
-### For contributors / API+UI only
+| Requis | Où |
+| --- | --- |
+| Code source complet | ce dépôt (`api/`, `web/`, `engine/`, …) |
+| README install / deps / lancement | ci-dessous |
+| Architecture + configs | [docs/architecture.md](docs/architecture.md), `.env.example` |
+| Tests + journal + limites | `api/tests/`, [docs/tp-final-kvm.md](docs/tp-final-kvm.md) |
+| Contributions + bilan IA | [docs/tp-final-kvm.md](docs/tp-final-kvm.md) |
+| Pas de secrets | `.env` ignoré ; placeholders dans `.env.example` seulement |
 
-- Docker + Docker Compose
-- Node 20+ (optional, for local web dev)
-- Python 3.11+ (optional, for local API/engine)
+## Installation / lancement
 
-### For real Android phones
-
-- Ubuntu 22.04/24.04 x86_64
-- CPU with VT-x/AMD-V and `/dev/kvm`
-- **8+ GiB RAM recommended** (16+ GiB better). Nested Hyper-V with 6 GiB can install the stack but is tight for booting Cuttlefish.
-- 60+ GiB free disk for images/phones
-- Nested virtualization if the Ubuntu host is itself a VM
-
-> x86_64 Cuttlefish does **not** run every ARM APK natively. Do not expect full Play Store / ARM binary compatibility.
-
-## Quick start (app stack only)
+### Quick start (app stack only)
 
 ```bash
 git clone https://github.com/chinda73971177/phone-farm-factory.git
@@ -110,7 +117,16 @@ phonefarm-engine register-image /opt/phonefarm/images/<name> --name aosp_cf --ve
 3. Create a phone from the UI wizard or:
 
 ```bash
-phonefarm-engine create-phone --name demo --image-id <id> --profile-id compact
+phonefarm-engine create-phone --name demo --image-id <id> --profile-id fast
+```
+
+> x86_64 Cuttlefish does **not** run every ARM APK natively. Nested Hyper-V
+> needs nested virtualization enabled; prefer **8 vCPU / 16 GiB** for the guest.
+
+## Tests
+
+```bash
+cd api && pip install -r requirements-dev.txt && pytest
 ```
 
 ## Repository layout

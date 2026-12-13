@@ -10,7 +10,7 @@ from . import __version__
 from .adb_ops import AdbClient
 from .cuttlefish import CuttlefishBackend
 from .images import fetch_aosp_cf_image, load_images, register_local_image
-from .models import DEFAULT_PROFILES, PhoneSpec
+from .models import DEFAULT_PROFILES, PhoneSpec, PhoneStatus
 from .provision import Provisioner
 from .registry import registry
 from .util import dumps, host_facts
@@ -70,7 +70,7 @@ def list_phones() -> None:
 def create_phone(
     name: str = typer.Option(...),
     image_id: str = typer.Option(...),
-    profile_id: str = typer.Option("compact"),
+    profile_id: str = typer.Option("fast"),
     project: str = typer.Option("default"),
     cpus: Optional[int] = typer.Option(None),
     ram_mb: Optional[int] = typer.Option(None),
@@ -114,6 +114,53 @@ def stop_phone(phone_id: str) -> None:
     phone = CuttlefishBackend().stop(phone)
     registry.upsert_phone(phone)
     print(dumps(phone.model_dump(mode="json")))
+
+
+@app.command("reboot-phone")
+def reboot_phone(phone_id: str) -> None:
+    phone = registry.get_phone(phone_id)
+    if not phone:
+        raise typer.Exit(code=1)
+    phone = CuttlefishBackend().reboot(phone)
+    registry.upsert_phone(phone)
+    print(dumps(phone.model_dump(mode="json")))
+
+
+@app.command("phone-status")
+def phone_status(phone_id: str) -> None:
+    """Return registry phone + live ADB readiness if possible."""
+    phone = registry.get_phone(phone_id)
+    if not phone:
+        raise typer.Exit(code=1)
+    live: dict = {"adb_online": False, "boot_completed": None, "android_version": None}
+    if phone.adb_serial:
+        try:
+            adb = AdbClient(phone.adb_serial)
+            adb.wait_for_device(timeout=8)
+            live["adb_online"] = True
+            boot = adb.getprop("sys.boot_completed")
+            live["boot_completed"] = boot
+            live["android_version"] = adb.getprop("ro.build.version.release")
+            if boot == "1" and phone.status in {PhoneStatus.booting, PhoneStatus.starting}:
+                phone.status = PhoneStatus.running
+                phone.error = None
+                registry.upsert_phone(phone)
+        except Exception as exc:  # noqa: BLE001
+            live["error"] = str(exc)
+    print(dumps({"phone": phone.model_dump(mode="json"), "live": live}))
+
+
+@app.command("phone-logs")
+def phone_logs(phone_id: str, lines: int = typer.Option(120, min=20, max=500)) -> None:
+    phone = registry.get_phone(phone_id)
+    if not phone:
+        raise typer.Exit(code=1)
+    log_path = Path(phone.home_dir) / "logs" / "launch_cvd.log"
+    text = ""
+    if log_path.exists():
+        raw = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        text = "\n".join(raw[-lines:])
+    print(dumps({"phone_id": phone_id, "path": str(log_path), "lines": text}))
 
 
 @app.command("delete-phone")

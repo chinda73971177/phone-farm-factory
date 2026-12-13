@@ -48,7 +48,7 @@ class AndroidImage(BaseModel):
 class PhoneSpec(BaseModel):
     name: str
     image_id: str
-    profile_id: str = "compact"
+    profile_id: str = "fast"
     cpus: int | None = None
     ram_mb: int | None = None
     disk_gb: int | None = None
@@ -100,8 +100,19 @@ class TaskRecord(BaseModel):
     updated_at: datetime = Field(default_factory=utcnow)
 
 
-# Keep in sync with api/app/services/bootstrap.py. Compact is the create default.
+# Keep in sync with api/app/services/bootstrap.py. Fast is the create default.
 DEFAULT_PROFILES = [
+    DeviceProfile(
+        id="fast",
+        name="Fast",
+        cpus=2,
+        ram_mb=2048,
+        disk_gb=8,
+        width=480,
+        height=854,
+        dpi=160,
+        description="Snappy default (480p, 2 GiB) — best responsiveness on nested Hyper-V",
+    ),
     DeviceProfile(
         id="compact",
         name="Compact",
@@ -111,7 +122,7 @@ DEFAULT_PROFILES = [
         width=720,
         height=1280,
         dpi=320,
-        description="Best default for nested Hyper-V / low-RAM hosts (≈1.5 GiB)",
+        description="Balanced 720p phone (≈1.5 GiB)",
     ),
     DeviceProfile(
         id="pixel-like",

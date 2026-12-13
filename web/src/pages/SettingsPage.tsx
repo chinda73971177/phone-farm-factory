@@ -12,7 +12,7 @@ const notes = [
   },
   {
     title: "Capacity guidance",
-    body: "Recommended minimum for one compact Cuttlefish phone: 4+ host vCPU and 8+ GiB RAM. Watch Monitoring before provisioning fleets.",
+    body: "Host VM target: 8 vCPU / 16 GiB. Prefer the Fast profile (480p) for snappy nested phones; watch Monitoring before provisioning fleets.",
   },
   {
     title: "Image workflow",

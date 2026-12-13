@@ -4,7 +4,7 @@ import { api, DeviceProfile, Network } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBanner, PageHeader } from "../components/ui";
 
-const DEFAULT_PROFILE_ID = "compact";
+const DEFAULT_PROFILE_ID = "fast";
 const DEFAULT_PROJECT = "default";
 
 type FormState = {
